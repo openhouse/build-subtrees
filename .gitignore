@@ -1,0 +1,21 @@
+# OS
+.DS_Store
+
+# Editors & environments
+.vscode/
+.idea/
+.venv/
+.env
+
+# Buckets (generated)
+gte*/
+**/gte*/
+
+# Logs / temporary
+*.log
+tmp/
+*.tmp
+
+# Node / Python (if used nearby)
+node_modules/
+__pycache__/

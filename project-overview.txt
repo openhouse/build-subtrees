@@ -1,0 +1,416 @@
+# Project Overview
+Generated on: Thu Nov 20 18:23:20 EST 2025
+
+This script produces a comprehensive snapshot of all files in the build-subtrees project.
+---
+
+## 1. Directory Structure
+
+Below is the tree of files/folders (excluding .git, node_modules, dist, .venv, project-overview*):
+```
+.
+├── .gitignore
+├── bin
+│   └── build-subtrees
+├── examples
+│   ├── freq-sample.tsv
+│   ├── README.md
+│   └── src-sample
+│       ├── docs
+│       │   └── guide.md
+│       └── src
+│           └── lib
+│               ├── config.default.json
+│               └── config.local.json
+├── LICENSE
+├── Makefile
+├── README.md
+├── scripts
+│   ├── crs_build_subtrees.sh
+│   └── generate-overview.sh
+└── tests
+    └── smoke_test.sh
+
+9 directories, 13 files
+```
+
+---
+
+## 2. Full Content Dump
+This section provides a textual representation of each file, skipping certain directories/file patterns.
+
+### File: .
+```
+(File type is inode/directory — skipping raw dump.)
+```
+
+### File: ./LICENSE
+```
+MIT License
+
+Copyright (c) 2025 ...
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the next
+paragraph) shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### File: ./bin
+```
+(File type is inode/directory — skipping raw dump.)
+```
+
+### File: ./bin/build-subtrees
+```
+#!/usr/bin/env bash
+# Thin wrapper so users can call `build-subtrees` without remembering the long script name.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="${SCRIPT_DIR%/bin}"
+
+```
+
+### File: ./Makefile
+```
+SHELL := /bin/bash
+PREFIX ?= /usr/local
+
+.PHONY: all install test lint clean
+
+all:
+	@echo "Targets: install test lint clean"
+
+install:
+	install -d "$(PREFIX)/bin"
+	install -m 0755 bin/build-subtrees "$(PREFIX)/bin/build-subtrees"
+
+test:
+	chmod +x tests/smoke_test.sh bin/build-subtrees scripts/crs_build_subtrees.sh
+	tests/smoke_test.sh
+
+lint:
+	@command -v shellcheck >/dev/null 2>&1 && shellcheck scripts/crs_build_subtrees.sh bin/build-subtrees || \
+	  echo "shellcheck not found; skipping."
+
+clean:
+```
+
+### File: ./tests
+```
+(File type is inode/directory — skipping raw dump.)
+```
+
+### File: ./tests/smoke_test.sh
+```
+#!/usr/bin/env bash
+# Simple smoke test for build-subtrees
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT="${ROOT_DIR}/bin/build-subtrees"
+
+tmp="$(mktemp -d)"
+cleanup() { rm -rf "$tmp"; }
+trap cleanup EXIT
+
+# Build a tiny source tree
+mkdir -p "$tmp/src/a/b" "$tmp/src/images" "$tmp/src/audio"
+printf 'alpha\n' > "$tmp/src/a/readme.txt"
+printf 'beta\n'  > "$tmp/src/a/b/config.json"
+printf 'gamma\n' > "$tmp/src/a/b/config.local.json"
+: > "$tmp/src/images/pic.jpg"
+: > "$tmp/src/audio/foo.m4a"
+
+# Create TSV
+cat > "$tmp/freq.tsv" <<'TSV'
+count	path
+3	a/b/config.json
+2	a/b/config*.json
+1	images/*.jpg
+1	".m4a"
+TSV
+
+# Dry-run shouldn't create buckets
+"$SCRIPT" -s "$tmp/src" -i "$tmp/freq.tsv" --dry-run >"$tmp/out.txt" 2>&1 || true
+test ! -d "$tmp/gte01"
+
+# Real run
+"$SCRIPT" -s "$tmp/src" -i "$tmp/freq.tsv" -o "$tmp/dest"
+
+# Buckets should exist
+test -d "$tmp/dest/gte01"
+test -d "$tmp/dest/gte02"
+test -d "$tmp/dest/gte03"
+
+# Mirror should preserve relative paths
+test -f "$tmp/dest/gte01/a/b/config.json"
+test -f "$tmp/dest/gte02/a/b/config.json"
+test -f "$tmp/dest/gte03/a/b/config.json"
+
+# Wildcards and extension-only
+test -f "$tmp/dest/gte01/images/pic.jpg"
+test -f "$tmp/dest/gte01/audio/foo.m4a"
+
+```
+
+### File: ./README.md
+```
+# build-subtrees
+
+Create frequency **“subtrees”** that mirror a source project tree, copying only files whose frequency ≥ a threshold.  
+Frequencies and file specs come from a TSV file. Buckets are created as `gteNN`, `gteNNN`, etc., based on padding.
+
+- **Portable:** bash, macOS Bash 3.x compatible, POSIX tools (`find`, `cp`, `dirname`).
+- **Conservative:** preserves timestamps (`cp -p`), won’t overwrite existing copies.
+- **Predictable:** all logs to stderr; supports `--dry-run`.
+
+> Wrapper: `bin/build-subtrees`  
+> Core script: `scripts/crs_build_subtrees.sh` (name retained for legacy compatibility).
+
+---
+
+## Quick start
+
+```bash
+git clone <your-repo-url> build-subtrees
+cd build-subtrees
+chmod +x bin/build-subtrees scripts/crs_build_subtrees.sh tests/smoke_test.sh
+
+# Try the example:
+./bin/build-subtrees \
+  --src-root examples/src-sample \
+  --input examples/freq-sample.tsv \
+  --dry-run
+````
+
+Then run without `--dry-run` to actually copy files into `gte…` buckets under your current directory.
+
+---
+
+## CLI
+
+```text
+build-subtrees --src-root <DIR> --input <TSV> [options]
+
+Required:
+  -s, --src-root DIR     Source project root to mirror
+  -i, --input TSV        TSV file with frequency data (count<TAB>path/pattern)
+
+Optional:
+  -o, --dest-root DIR    Destination root (default: current directory)
+      --min N            Lowest threshold to create (default: min in data)
+      --max N            Highest threshold to create (default: max in data)
+      --prefix STR       Bucket name prefix (default: "gte")
+      --dry-run          Print actions; do not copy files
+  -h, --help             Show help
+
+Exit codes: 0 success; non-zero on error.
+```
+
+---
+
+## TSV schema (data-agnostic)
+
+Two columns, tab‑separated:
+
+```
+<count>\t<relative-or-pattern-path>
+```
+
+Rules:
+
+* Optional **header** line allowed (non-numeric first field).
+* Blank lines and lines starting with `#` are ignored.
+* Path may be quoted with `"..."` (quotes are stripped).
+* Relative paths are under `--src-root`. Leading `./` is fine.
+* Literal `...` in a path becomes `*` (fuzzy).
+* Shell wildcards `* ? [..]` are supported (matched via `find -path`).
+* Extension-only spec like `.m4a` matches every `*.m4a` under `--src-root`.
+
+---
+
+## Examples
+
+Given a TSV like:
+
+```tsv
+count	path
+7      docs/guide.md
+6      src/.../config*.json
+5      assets/images/*.jpg
+2      ".m4a"
+```
+
+…and a source root `./project`, running:
+
+```bash
+./bin/build-subtrees -s ./project -i freq.tsv
+```
+
+creates buckets `gte02..gte07`. Files matching each spec are copied into every bucket whose threshold is ≤ that spec’s count.
+
+---
+
+## Notes & design choices
+
+* **No overwrites:** existing files in buckets are skipped silently.
+* **Timestamps preserved:** `cp -p`.
+* **Padding:** bucket names pad to the width of the largest threshold (e.g., `gte01..gte09`).
+* **Logging:** status and warnings to stderr, so you can redirect stdout elsewhere if desired.
+* **Performance:** uses `find -print0` with null‑delimited reads to handle spaces safely.
+
+---
+
+## Install (optional)
+
+```bash
+# Add to PATH by installing the wrapper
+make install PREFIX=/usr/local
+# or manually:
+install -d /usr/local/bin
+install -m 0755 bin/build-subtrees /usr/local/bin/build-subtrees
+```
+
+---
+
+## Testing
+
+```bash
+make test
+```
+
+This runs a smoke test that builds a temp tree, generates a TSV, and checks copies landed in the right buckets.
+
+---
+
+## License
+
+MIT — see [LICENSE](./LICENSE).
+
+```
+
+### File: ./.gitignore
+```
+# OS
+.DS_Store
+
+# Editors & environments
+.vscode/
+.idea/
+.venv/
+.env
+
+# Buckets (generated)
+gte*/
+**/gte*/
+
+# Logs / temporary
+*.log
+tmp/
+*.tmp
+
+# Node / Python (if used nearby)
+node_modules/
+__pycache__/
+```
+
+### File: ./examples
+```
+(File type is inode/directory — skipping raw dump.)
+```
+
+### File: ./examples/freq-sample.tsv
+```
+count	path
+3	docs/guide.md
+2	src/.../config*.json
+1	assets/images/*.jpg
+1	".m4a"
+```
+
+### File: ./examples/README.md
+```
+# Examples
+
+This directory shows a minimal, data‑agnostic demonstration.
+
+- `src-sample/` — tiny fake project tree
+- `freq-sample.tsv` — counts + paths
+
+Run a rehearsal (no writing):
+
+```bash
+./bin/build-subtrees \
+  --src-root examples/src-sample \
+  --input examples/freq-sample.tsv \
+  --dry-run
+````
+
+Then actually copy:
+
+```bash
+./bin/build-subtrees \
+  -s examples/src-sample \
+  -i examples/freq-sample.tsv
+```
+
+You should see `gte01`, `gte02`, `gte03` created in your current directory with the expected mirrored paths.
+
+```
+
+### File: ./examples/src-sample
+```
+(File type is inode/directory — skipping raw dump.)
+```
+
+### File: ./examples/src-sample/docs
+```
+(File type is inode/directory — skipping raw dump.)
+```
+
+### File: ./examples/src-sample/docs/guide.md
+```
+# Sample Guide
+
+This is a sample file to demonstrate subtree copying.
+```
+
+### File: ./examples/src-sample/src
+```
+(File type is inode/directory — skipping raw dump.)
+```
+
+### File: ./examples/src-sample/src/lib
+```
+(File type is inode/directory — skipping raw dump.)
+```
+
+### File: ./examples/src-sample/src/lib/config.default.json
+```
+(Warning: Our truncation filter returned empty or errored. Showing entire JSON...)
+```
+
+### File: ./examples/src-sample/src/lib/config.local.json
+```
+(Warning: Our truncation filter returned empty or errored. Showing entire JSON...)
+```
+
+
+---
+
